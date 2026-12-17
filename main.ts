@@ -59,16 +59,19 @@ function solve(buf) {
 
   // Select the top 10: count descending, then word lexicographically ascending.
   const lenAt = (s) => { let e = s; while (e < n && buf[e] > 32) e++; return e - s; };
-  const tc = new Int32Array(10), ts = new Int32Array(10);
+  const tc = new Int32Array(10), ts = new Int32Array(10), tl = new Int32Array(10);
   let tn = 0;
   for (let k = 0; k < slots.length; k++) {
     const idx = slots[k], c = counts[idx];
     if (tn === 10 && c < tc[9]) continue;
+    const a = starts[idx];
+    let al = -1; // candidate length, measured only if a tie or insertion needs it
     let pos = tn;
     for (let t = 0; t < tn; t++) {
       if (c > tc[t]) { pos = t; break; }
       if (c === tc[t]) {
-        const a = starts[idx], b = ts[t], al = lenAt(a), bl = lenAt(b);
+        if (al < 0) al = lenAt(a);
+        const b = ts[t], bl = tl[t];
         let cmp = 0; const m = al < bl ? al : bl;
         for (let j = 0; j < m; j++) if (buf[a + j] !== buf[b + j]) { cmp = buf[a + j] - buf[b + j]; break; }
         if (!cmp) cmp = al - bl;
@@ -77,15 +80,15 @@ function solve(buf) {
     }
     if (pos < 10) {
       const lim = tn < 9 ? tn : 9;
-      for (let t = lim; t > pos; t--) { tc[t] = tc[t - 1]; ts[t] = ts[t - 1]; }
-      tc[pos] = c; ts[pos] = starts[idx];
+      for (let t = lim; t > pos; t--) { tc[t] = tc[t - 1]; ts[t] = ts[t - 1]; tl[t] = tl[t - 1]; }
+      tc[pos] = c; ts[pos] = a; tl[pos] = al < 0 ? lenAt(a) : al;
       if (tn < 10) tn++;
     }
   }
   let out = '';
   for (let t = 0; t < tn; t++) {
     const s = ts[t];
-    out += buf.toString('ascii', s, s + lenAt(s)) + ' ' + tc[t] + '\n';
+    out += buf.toString('ascii', s, s + tl[t]) + ' ' + tc[t] + '\n';
   }
   return out;
 }
