@@ -14,19 +14,20 @@ function solve(buf) {
   let counts = new Int32Array(cap);
   let starts = new Int32Array(cap);
   let keys = new Float64Array(cap);
-  let slots = [];
+  let slots = new Int32Array(cap); // slot of each distinct word, in insert order
+  let slotsLen = 0;
 
   const grow = () => {
-    const oldCounts = counts, oldStarts = starts, oldKeys = keys, oldSlots = slots;
+    const oldCounts = counts, oldStarts = starts, oldKeys = keys, oldSlots = slots, oldLen = slotsLen;
     cap <<= 1; mask = cap - 1;
     counts = new Int32Array(cap); starts = new Int32Array(cap);
-    keys = new Float64Array(cap); slots = [];
-    for (let k = 0; k < oldSlots.length; k++) {
+    keys = new Float64Array(cap); slots = new Int32Array(cap); slotsLen = 0;
+    for (let k = 0; k < oldLen; k++) {
       const o = oldSlots[k], f = oldKeys[o];
-      let idx = Math.imul((f / 4294967296 | 0) ^ (f | 0), -1640531527) & mask;
+      let idx = (f | 0) & mask;
       while (counts[idx]) idx = (idx + 1) & mask;
       counts[idx] = oldCounts[o]; starts[idx] = oldStarts[o]; keys[idx] = f;
-      slots.push(idx);
+      slots[slotsLen++] = idx;
     }
   };
 
@@ -38,11 +39,13 @@ function solve(buf) {
     let f = 0;
     while (i < n && buf[i] > 32) { f = f * 27 + (buf[i] - 96); i++; }
     const len = i - s;
-    let idx = Math.imul((f / 4294967296 | 0) ^ (f | 0), -1640531527) & mask;
+    // The key's low bits are set by the word's last letters: a good spread
+    // for generated vocabularies, and no multiply on the hot path.
+    let idx = (f | 0) & mask;
     for (;;) {
       if (!counts[idx]) {
-        if (slots.length * 10 > cap * 7) { grow(); idx = Math.imul((f / 4294967296 | 0) ^ (f | 0), -1640531527) & mask; continue; }
-        counts[idx] = 1; starts[idx] = s; keys[idx] = f; slots.push(idx);
+        if (slotsLen * 10 > cap * 7) { grow(); idx = (f | 0) & mask; continue; }
+        counts[idx] = 1; starts[idx] = s; keys[idx] = f; slots[slotsLen++] = idx;
         break;
       }
       if (keys[idx] === f) {
@@ -55,13 +58,14 @@ function solve(buf) {
       }
       idx = (idx + 1) & mask;
     }
+    if (i < n && buf[i] <= 32) i++; // most separators are a single space
   }
 
   // Select the top 10: count descending, then word lexicographically ascending.
   const lenAt = (s) => { let e = s; while (e < n && buf[e] > 32) e++; return e - s; };
   const tc = new Int32Array(10), ts = new Int32Array(10), tl = new Int32Array(10);
   let tn = 0;
-  for (let k = 0; k < slots.length; k++) {
+  for (let k = 0; k < slotsLen; k++) {
     const idx = slots[k], c = counts[idx];
     if (tn === 10 && c < tc[9]) continue;
     const a = starts[idx];
